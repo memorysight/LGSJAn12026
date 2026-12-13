@@ -32,6 +32,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "WebSockets")
 	FString WebSocketUrl = TEXT("ws://localhost:8050/ws"); // Adjust port if necessary
 
+	// New 12_13 - Stable player identity for DTO persistence
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "WebSockets|Player")
+	FString PlayerId = TEXT("LGS_Player_001");
+
 	// Our WebSocket connection object
 	TSharedPtr<IWebSocket> WebSocket;
 

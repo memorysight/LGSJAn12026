@@ -117,8 +117,11 @@ void UUnrealWebSocketClient::DisconnectFromWebSocket()
 void UUnrealWebSocketClient::SendGameStateUpdate(FString GameStateName, FString EventType, FString Message)
 	{
 if (WebSocket.IsValid() && WebSocket->IsConnected())
-{
-TSharedPtr<FJsonObject> JsonObject = MakeShareable(new FJsonObject());
+	{
+	TSharedPtr<FJsonObject> JsonObject = MakeShareable(new FJsonObject());
+
+	// New 12_13 - Identify the player associated with this event
+	JsonObject->SetStringField(TEXT("playerId"), PlayerId);	
 
 // Match the DTO structure in Spring Boot: GameStateUpdateMessage
 JsonObject->SetStringField(TEXT("gameStateName"), GameStateName);
