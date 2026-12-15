@@ -64,4 +64,13 @@ protected:
 	void OnConnectionError(const FString& Error);
 	void OnClosed(int32 StatusCode, const FString& Reason, bool bWasClean);
 	void OnMessage(const FString& Message);
+
+//new12_15_Registration
+private:
+
+	// New 12_14 - Prevent duplicate WebSocket connections
+	bool bIsConnecting = false;
+
+	// New 12_14 - Automatic player registration
+	void SendPlayerRegistration();
 };

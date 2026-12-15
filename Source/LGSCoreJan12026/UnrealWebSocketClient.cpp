@@ -45,6 +45,23 @@ void UUnrealWebSocketClient::TickComponent(float DeltaTime, ELevelTick TickType,
 //9_4 this will tell us its secrets!  
 void UUnrealWebSocketClient::ConnectToWebSocket()
 {
+
+	// New 12_15 - Prevent duplicate connections
+	if (bIsConnecting ||
+		(WebSocket.IsValid() && WebSocket->IsConnected()))
+	{
+		UE_LOG(
+			LogTemp,
+			Log,
+			TEXT("LGS DTO: WebSocket already connected or connecting.")
+		);
+
+		return;
+	}
+
+	bIsConnecting = true;
+
+	
 	if (!FModuleManager::Get().IsModuleLoaded("WebSockets"))
 	{
 		FModuleManager::Get().LoadModule("WebSockets");
@@ -99,19 +116,28 @@ void UUnrealWebSocketClient::ConnectToWebSocket()
 	);
 }
 
-//new 9_4 Dont forget to bring your towel...
+//new 12_15 clean up the connection that is stil being established when player exits
 void UUnrealWebSocketClient::DisconnectFromWebSocket()
 {
-	if (WebSocket.IsValid() && WebSocket->IsConnected())
+	if (WebSocket.IsValid())
 	{
+		// New 12_14 - Remove callbacks during shutdown
+		WebSocket->OnConnected().RemoveAll(this);
+		WebSocket->OnConnectionError().RemoveAll(this);
+		WebSocket->OnClosed().RemoveAll(this);
+		WebSocket->OnMessage().RemoveAll(this);
+
 		WebSocket->Close();
+		WebSocket.Reset();
 
 		UE_LOG(
 			LogTemp,
 			Log,
-			TEXT("Disconnected from WebSocket.")
+			TEXT("LGS DTO: WebSocket disconnected.")
 		);
 	}
+
+	bIsConnecting = false;
 }
 
 void UUnrealWebSocketClient::SendGameStateUpdate(FString GameStateName, FString EventType, FString Message)
@@ -144,9 +170,14 @@ UE_LOG(LogTemp, Warning, TEXT("WebSocket not connected. Cannot send message, cry
 }
 }
 
+//new 12_15 replaced
 void UUnrealWebSocketClient::OnConnected()
 {
-	UE_LOG(LogTemp, Warning, TEXT("WebSocket Connected FINALLY!"));
+	// New 12_14
+	bIsConnecting = false;
+
+	UE_LOG(LogTemp, Warning,
+		TEXT("WebSocket Connected FINALLY!"));
 
 	if (GEngine)
 	{
@@ -157,10 +188,15 @@ void UUnrealWebSocketClient::OnConnected()
 			TEXT("WEB SOCKET CONNECTED FINALLY!")
 		);
 	}
+
+	// New 12_14 - Automatically register the player
+	SendPlayerRegistration();
 }
 
 void UUnrealWebSocketClient::OnConnectionError(const FString& Error)
 {
+	bIsConnecting = false;
+	
 	UE_LOG(
 		LogTemp,
 		Error,
@@ -183,6 +219,8 @@ void UUnrealWebSocketClient::OnConnectionError(const FString& Error)
 
 void UUnrealWebSocketClient::OnClosed(int32 StatusCode, const FString& Reason, bool bWasClean)
 {
+	bIsConnecting = false;
+	
 UE_LOG(LogTemp, Warning, TEXT("WebSocket Connection Closed. Status: %d, Reason: %s, WasClean: %s"), StatusCode, *Reason, bWasClean ? TEXT("true") : TEXT("false"));
 }
 
@@ -193,6 +231,68 @@ UE_LOG(LogTemp, Log, TEXT("Received WebSocket Message: %s"), *Message);
 
 	//9_4_Broadcast the Delegate enabling BPs to Respond!  Critical 
 	OnMessageReceivedDelegate.Broadcast(Message);
+}
+
+// New 12_14 - Automatic persistent player registration
+void UUnrealWebSocketClient::SendPlayerRegistration()
+{
+	if (!WebSocket.IsValid() || !WebSocket->IsConnected())
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("LGS DTO: Cannot register player. WebSocket unavailable.")
+		);
+
+		return;
+	}
+
+	if (PlayerId.TrimStartAndEnd().IsEmpty())
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("LGS DTO: Cannot register player. PlayerId is empty.")
+		);
+
+		return;
+	}
+
+	TSharedPtr<FJsonObject> JsonObject =
+		MakeShareable(new FJsonObject());
+
+	JsonObject->SetStringField(
+		TEXT("playerId"),
+		PlayerId
+	);
+
+	JsonObject->SetStringField(
+		TEXT("eventType"),
+		TEXT("PLAYER_REGISTERED")
+	);
+
+	JsonObject->SetStringField(
+		TEXT("message"),
+		TEXT("Player has entered LGS")
+	);
+
+	FString OutputString;
+
+	TSharedRef<TJsonWriter<>> Writer =
+		TJsonWriterFactory<>::Create(&OutputString);
+
+	if (FJsonSerializer::Serialize(
+		JsonObject.ToSharedRef(), Writer))
+	{
+		WebSocket->Send(OutputString);
+
+		UE_LOG(
+			LogTemp,
+			Log,
+			TEXT("LGS DTO: Player registration sent: %s"),
+			*OutputString
+		);
+	}
 }
 
 
